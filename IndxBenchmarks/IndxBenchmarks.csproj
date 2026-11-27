@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Several comparisons on several datasets as one queue, each comparison's own program in turn, and
+       one summary across them (Program.cs); and Indx alone. Headless: meant to be run by an agent. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/IndxBenchmarkHarness.Core.csproj" />
+    <ProjectReference Include="../IndxVsLucene/IndxVsLucene.csproj" />
+    <ProjectReference Include="../IndxVsElasticsearch/IndxVsElasticsearch.csproj" />
+    <ProjectReference Include="../IndxVsSolr/IndxVsSolr.csproj" />
+    <ProjectReference Include="../IndxVsMeilisearch/IndxVsMeilisearch.csproj" />
+    <ProjectReference Include="../IndxVsTypesense/IndxVsTypesense.csproj" />
+  </ItemGroup>
+</Project>

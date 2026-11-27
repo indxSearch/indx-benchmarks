@@ -1,0 +1,126 @@
+# Indx Benchmark Harness
+
+Indx against other search engines on public datasets, with typo tolerance on both sides. The same
+machine, the same data, the same queries and the same field weights for every engine: a library
+against libraries (Lucene.NET, Java Lucene) and a server against servers (Elasticsearch, Solr,
+Meilisearch, Typesense). It measures latency (p50, p95, p99 and the mean), throughput at 1 to 14
+clients searching at once, and index time.
+
+These are the runs behind [indx.co/benchmarks](https://indx.co/benchmarks).
+
+## What is compared, and what is not
+
+Indx is a typo-tolerant search engine, so this harness measures typo-tolerant search: every engine
+with its fuzzy matching on, set the same way on both sides.
+
+- **The same typo rule on both sides.** Each comparison sets Indx to the competitor's own rule: the
+  shortest word given one edit, and two. Elasticsearch's `fuzziness: AUTO` is one edit from three
+  letters and two from six, which is Indx's default (3/6). Lucene's FuzzyQuery and Solr's `term~` are
+  written by the same rule. Meilisearch is 5/9 and Typesense 4/7, and Indx is set to match.
+- **Every word of the query required** on both sides, in some field. That is how Indx searches; the
+  Lucene engines take any word by default, and with it they are slower still.
+- **Each engine otherwise as it ships**: its default analyzer and scoring, the field weights as its
+  boosts, nothing tuned.
+
+An engine with fuzzy matching off is faster on words spelt right, and finds no misspelt word. That
+search is not what Indx is for, and it is not measured here.
+
+## The searches
+
+The queries of each dataset, timed set by set:
+
+- **as they are**: the dataset's own queries (real shoppers' queries for ESCI and WANDS, typos kept;
+  known-item queries for GeoNames and MusicBrainz);
+- **as you type**: the last word cut in half, read as the start of a word (Elasticsearch's
+  `bool_prefix`, Solr's `word*`, Typesense's prefix; Meilisearch always reads the last word so);
+- **two words** and **six words or more**: the queries of that length;
+- **1 edit in one word** and **2 edits in one word**: the queries whose longest word has at least
+  `--min-longest` letters, with letters replaced in it, seeded, so the sets are the same on every run.
+
+Each set is warmed up (at least 300 searches and `--warm-seconds`) and then timed on one thread;
+throughput is then measured with 1, 2, 4, 8 and as many clients as the machine has cores.
+
+## Data
+
+Only publicly available data, each dataset from its own project under its own licence, listed in
+`datasets.json` with the script in `scripts/` that makes it into a corpus (a folder in `data/` holding
+`corpus.json`, `products.json` and `queries.json`):
+
+| Dataset | Source | Licence | Script |
+|---|---|---|---|
+| `esci-us` | Amazon Shopping Queries (ESCI): 1,215,854 US products, real queries | Apache 2.0 | `make-esci.py` |
+| `wands` (folder `corpus`) | Wayfair WANDS: 42,994 products, 480 real queries | MIT | `make-wands.py` |
+| `geonames-1m`, `geonames-all` | GeoNames places (the data of Elastic Rally's geonames track) | CC BY 4.0 | `make-geonames.py` |
+| `musicbrainz-1m` to `-all` | MusicBrainz recordings, 1 to 40.8 million | CC0 | `make-musicbrainz.py` |
+
+`datasets.json` also says how much memory a machine needs for a fair run on each: below it the
+engines swap, the figures measure the disk, and the run is refused.
+
+## Setup
+
+- **.NET 10 SDK.** The Indx library comes from NuGet (IndxSearchLib).
+- **A free Indx licence** for datasets over 100,000 records: get it at https://license.indx.co and
+  put the `.license` file in the repository root. Without it Indx indexes the first 100,000, and the
+  run is refused rather than measure part of the data.
+- **The engines**, in `engines/` (and `typesense/`), downloaded from their projects:
+  - `engines/elasticsearch-9.5.6/`: the tarball for your platform. Its bundled JDK also runs Solr and
+    Java Lucene, which need Java 21 or later.
+  - `engines/solr-10.1.0-slim/`: the slim tarball, standalone mode.
+  - `engines/meilisearch`: the release binary, 1.57.0.
+  - `engines/lucene/`: lucene-core, -queryparser, -analysis-common and -queries 10.6.0 from Maven Central.
+  - `typesense/typesense-server`: Typesense 30.2.
+
+  Each server is started for its rows with a throwaway data folder and stopped after. Elasticsearch
+  and Solr get a 4 GB heap, Java Lucene 8 GB (its index is on the heap). Solr's query result cache is
+  removed, since the harness repeats its queries.
+- **The Indx server** ([github.com/indxSearch/Indx](https://github.com/indxSearch/Indx)) for the server
+  comparisons: built in Release against the same IndxSearchLib version, running in Production on plain HTTP at `http://localhost:5101`, with an admin account and
+  a team named `bench`. Put the account in `bench-server.local.json` at the root:
+  `{"url": "http://localhost:5101", "email": "...", "password": "..."}` (git-ignored). The harness
+  creates a dataset `bench-<corpus>` in that team and deletes it after. Put the licence in the
+  server's `IndxData/` folder too. Restart the server before each comparison, so its memory starts
+  clean.
+
+## Run
+
+From the repository root, in Release:
+
+```bash
+# A queue: every comparison on every dataset, then a summary across them
+dotnet run -c Release --project IndxBenchmarks -- --run lucene,elasticsearch \
+    --data data/esci-us,data/corpus --perf --min-longest 9 --warm-seconds 20
+
+# One comparison
+dotnet run -c Release --project IndxVsLucene -- --perf --data data/esci-us --min-longest 9 --warm-seconds 20
+dotnet run -c Release --project IndxVsMeilisearch -- --perf --data data/esci-us --min-longest 9 --warm-seconds 20
+```
+
+A report is printed and written to `results/`: per system and set, p50, p95, p99, the mean, the
+results found, and searches a second at each number of clients; per system the index time. The JSON
+beside it holds every search's time.
+
+A run refuses to start while the machine is busy (a load over 3 for the last minute) or while another
+run holds `results/.run.lock`: a build or a second benchmark skews every figure. `--busy-ok` runs it
+anyway, not for quoting.
+
+Options every comparison takes: `--data DIR`, `--queries N`, `--limit N` (the rows a search asks
+for), `--min-longest N`, `--indx-thresholds one/two`, `--threads 1,4,14`, `--tp-seconds 5`,
+`--warm-seconds 20`, `--label`, `--license FILE`. Per comparison: `--no-lucene`, `--no-java-lucene`,
+`--lucene-fuzziness 2` (Lucene), `--solr-fuzziness 2` (Solr), `--merge` (Elasticsearch, Solr),
+`--typesense-typos N`.
+
+## Layout
+
+| Project | What it is |
+|---|---|
+| `IndxVsLucene` | the Indx library against Lucene.NET (in process) and Java Lucene (its own JVM, timed there) |
+| `IndxVsElasticsearch` | the Indx server against Elasticsearch, over HTTP on localhost |
+| `IndxVsSolr` | the Indx server against Solr |
+| `IndxVsMeilisearch` | the Indx server against Meilisearch |
+| `IndxVsTypesense` | the Indx server against Typesense |
+| `IndxBenchmarks` | several comparisons on several datasets as one queue, with a summary |
+| `Core` | what they share: the corpora and query sets, the timing loop, the throughput test, the reports |
+
+## Licence
+
+MIT. Each dataset and engine is under its own licence.

@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/Core/">
+    <Project Path="Core/IndxBenchmarkHarness.Core.csproj" />
+  </Folder>
+  <Project Path="IndxBenchmarks/IndxBenchmarks.csproj" />
+  <Project Path="IndxVsElasticsearch/IndxVsElasticsearch.csproj" />
+  <Project Path="IndxVsLucene/IndxVsLucene.csproj" />
+  <Project Path="IndxVsMeilisearch/IndxVsMeilisearch.csproj" />
+  <Project Path="IndxVsSolr/IndxVsSolr.csproj" />
+  <Project Path="IndxVsTypesense/IndxVsTypesense.csproj" />
+</Solution>

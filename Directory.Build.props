@@ -1,0 +1,38 @@
+<Project>
+  <!-- A machine's own defaults, git-ignored: e.g. IndxSource and IndxFieldApi, so that plain dotnet run
+       measures a source build of Indx there. The command line's -p: switches still win. -->
+  <Import Project="Directory.Build.local.props" Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.local.props')" />
+
+  <!-- Every project of the harness: .NET 10, and the same runtime settings for what is measured. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RootNamespace>IndxBenchmarkHarness</RootNamespace>
+    <!-- Server GC, as ASP.NET gives IndxServer: with the workstation default the in-process .NET
+         libraries trailed the same engine behind HTTP at 14 clients (20 Nov 2026). -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <!-- RAMDirectory is marked obsolete in Lucene.NET 4.8; it is still the in-memory directory. -->
+    <NoWarn>$(NoWarn);CS0618</NoWarn>
+    <!-- A source build of Indx is outside this solution, and MSBuild would build it as Debug (its inline
+         tests and all) when the solution is built in Release. It takes this build's configuration. -->
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
+  </PropertyGroup>
+
+  <!-- Which Indx: the IndxSearchLib package by default, 6.0.0-rc2 (-p:IndxPackage=<version> for another), or a source build with
+       -p:IndxSource=<Indx.csproj>, a path from this folder (the repository root) or absolute.
+       -p:IndxFieldApi=v6 for a source build of 6.0. Read in Core, which every project references. -->
+  <PropertyGroup>
+    <IndxPackage Condition="'$(IndxPackage)' == ''">6.0.0-rc2</IndxPackage>
+    <IndxSourcePath Condition="'$(IndxSource)' != '' and $([System.IO.Path]::IsPathRooted('$(IndxSource)'))">$(IndxSource)</IndxSourcePath>
+    <IndxSourcePath Condition="'$(IndxSource)' != '' and !$([System.IO.Path]::IsPathRooted('$(IndxSource)'))">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)$(IndxSource)'))</IndxSourcePath>
+  </PropertyGroup>
+
+  <!-- How a build was made, so the terminal app's command lines repeat it. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="IndxSource" Value="$(IndxSource)" />
+    <AssemblyMetadata Include="IndxPackage" Value="$(IndxPackage)" />
+    <AssemblyMetadata Include="IndxFieldApi" Value="$(IndxFieldApi)" />
+  </ItemGroup>
+</Project>

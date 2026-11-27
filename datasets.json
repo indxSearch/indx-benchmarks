@@ -1,0 +1,96 @@
+{
+  "about": "The publicly available datasets the harness measures on: each from its own project, under its own licence, made into a corpus by the script named. A dataset not listed here runs only with --private-data, and its report says it is not for publishing. Keyed by the name in the corpus's corpus.json. ramGb is the physical memory a machine needs for a fair run of any comparison on it (the engine's index, the build's peak, a server competitor beside it): below it a run would swap and measure the disk, so it is refused unless --below-ram. ramBasis says whether that was measured (26 Nov 2026) or estimated from a size measured.",
+  "datasets": [
+    {
+      "name": "esci-us",
+      "title": "Amazon Shopping Queries Dataset (ESCI), US products",
+      "licence": "Apache-2.0",
+      "source": "https://github.com/amazon-science/esci-data",
+      "script": "scripts/make-esci.py",
+      "about": "1,215,854 products, real customer queries with graded judgements",
+      "ramGb": 16,
+      "ramBasis": "measured"
+    },
+    {
+      "name": "wands",
+      "folder": "corpus",
+      "title": "WANDS, the Wayfair ANnotation DataSet",
+      "licence": "MIT",
+      "source": "https://github.com/wayfair/WANDS",
+      "script": "scripts/make-wands.py",
+      "about": "42,994 furniture products, 480 real queries with graded judgements",
+      "ramGb": 8,
+      "ramBasis": "measured"
+    },
+    {
+      "name": "geonames-1m",
+      "title": "GeoNames places, the first million",
+      "licence": "CC-BY-4.0",
+      "source": "https://download.geonames.org/export/dump/ (allCountries.zip)",
+      "script": "scripts/make-geonames.py",
+      "about": "the data of Elastic Rally's geonames track; known-item queries",
+      "ramGb": 8,
+      "ramBasis": "estimated from musicbrainz-1m"
+    },
+    {
+      "name": "geonames-all",
+      "title": "GeoNames places, all",
+      "licence": "CC-BY-4.0",
+      "source": "https://download.geonames.org/export/dump/ (allCountries.zip)",
+      "script": "scripts/make-geonames.py",
+      "about": "13,484,313 places; known-item queries",
+      "ramGb": 32,
+      "ramBasis": "estimated"
+    },
+    {
+      "name": "musicbrainz-1m",
+      "title": "MusicBrainz recordings, 1 million",
+      "licence": "CC0-1.0",
+      "source": "https://musicbrainz.org/doc/MusicBrainz_Database/Download",
+      "script": "scripts/make-musicbrainz.py",
+      "about": "nested sizes of one dump; known-item queries",
+      "ramGb": 8,
+      "ramBasis": "measured"
+    },
+    {
+      "name": "musicbrainz-5m",
+      "title": "MusicBrainz recordings, 5 million",
+      "licence": "CC0-1.0",
+      "source": "https://musicbrainz.org/doc/MusicBrainz_Database/Download",
+      "script": "scripts/make-musicbrainz.py",
+      "about": "nested sizes of one dump; known-item queries",
+      "ramGb": 16,
+      "ramBasis": "measured"
+    },
+    {
+      "name": "musicbrainz-10m",
+      "title": "MusicBrainz recordings, 10 million",
+      "licence": "CC0-1.0",
+      "source": "https://musicbrainz.org/doc/MusicBrainz_Database/Download",
+      "script": "scripts/make-musicbrainz.py",
+      "about": "nested sizes of one dump; known-item queries",
+      "ramGb": 24,
+      "ramBasis": "measured"
+    },
+    {
+      "name": "musicbrainz-20m",
+      "title": "MusicBrainz recordings, 20 million",
+      "licence": "CC0-1.0",
+      "source": "https://musicbrainz.org/doc/MusicBrainz_Database/Download",
+      "script": "scripts/make-musicbrainz.py",
+      "about": "nested sizes of one dump; known-item queries",
+      "ramGb": 32,
+      "ramBasis": "estimated"
+    },
+    {
+      "name": "musicbrainz-all",
+      "title": "MusicBrainz recordings, all",
+      "licence": "CC0-1.0",
+      "source": "https://musicbrainz.org/doc/MusicBrainz_Database/Download",
+      "script": "scripts/make-musicbrainz.py",
+      "about": "nested sizes of one dump; known-item queries",
+      "ramGb": 64,
+      "ramBasis": "estimated"
+    }
+  ]
+}

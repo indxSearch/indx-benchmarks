@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What every comparison shares: the corpora and query sets, the timing loop, the throughput
+       test, the reports, the progress pipe, and the Indx rows (the library and IndxServer). -->
+
+  <ItemGroup Condition="'$(IndxSource)' == ''">
+    <PackageReference Include="IndxSearchLib" Version="$(IndxPackage)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(IndxSource)' != ''">
+    <ProjectReference Include="$(IndxSourcePath)" />
+  </ItemGroup>
+  <!-- -p:IndxPackage=4.1.2 measures the v4 line, whose setup API differs (INDX_V4 in Indx.cs). -->
+  <PropertyGroup Condition="'$(IndxSource)' == '' and $(IndxPackage.StartsWith('4.'))">
+    <DefineConstants>$(DefineConstants);INDX_V4</DefineConstants>
+  </PropertyGroup>
+  <!-- A source build gets the field API of the dev branch; -p:IndxFieldApi=searchable keeps 5.0's Searchable. -->
+  <PropertyGroup Condition="'$(IndxSource)' != '' and '$(IndxFieldApi)' != 'searchable' and '$(IndxFieldApi)' != 'v6'">
+    <DefineConstants>$(DefineConstants);INDX_SOURCE</DefineConstants>
+  </PropertyGroup>
+  <!-- 6.0's API (Tolerance per field, the query in three parts, the typo thresholds): a 6.x package, or a
+       source build with -p:IndxFieldApi=v6. -->
+  <PropertyGroup Condition="('$(IndxSource)' != '' and '$(IndxFieldApi)' == 'v6') or ('$(IndxSource)' == '' and $(IndxPackage.StartsWith('6.')))">
+    <DefineConstants>$(DefineConstants);INDX_V6</DefineConstants>
+  </PropertyGroup>
+</Project>
