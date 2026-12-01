@@ -21,7 +21,7 @@ public sealed class JavaLuceneSystem(bool fuzzy, bool allWords = false, bool aut
     private int _sets;
 
     public string Name => (fuzzy ? "Java Lucene fuzzy" : "Java Lucene, exact words only") + (allWords ? ", every word required" : "");
-    public string Setup => $"Lucene {Version} on Java {_javaVersion}, heap up to 8 GB, StandardAnalyzer, BM25Similarity, ByteBuffersDirectory merged to one segment, every field stored as well as indexed, " +
+    public string Setup => $"Lucene {Version} on Java {_javaVersion}, heap up to 8 GB, " + (fuzzy ? "StandardAnalyzer" : "StandardAnalyzer's tokenizer and lower case, and ASCIIFoldingFilter") + ", BM25Similarity, ByteBuffersDirectory merged to one segment, every field stored as well as indexed, " +
         (fuzzy ? (autoEdits ? "a FuzzyQuery with Elasticsearch's AUTO edits (a TermQuery up to two letters, one edit up to five, two from six)" : "a FuzzyQuery (two edits)") : "a TermQuery") + " per term and field boosted by the corpus weights, " + (allWords ? "every term required (MUST)" : "OR between terms") + "; timed inside the JVM";
 
     private static string Jars => Path.Combine(LocalServer.Engines, "lucene");
@@ -38,7 +38,7 @@ public sealed class JavaLuceneSystem(bool fuzzy, bool allWords = false, bool aut
                 w.WriteLine(p.Id.ToString(CultureInfo.InvariantCulture) + "\t" + string.Join('\t', corpus.Fields.Select(f => Clean(p.Fields.GetValueOrDefault(f.Name, "")))));
         _jvm = Process.Start(new ProcessStartInfo(Java, $"-Xmx8g -cp \"{Jars}/*\" \"{Path.Combine(LocalServer.Root(), "IndxVsLucene", "java", "LuceneBench.java")}\"")
             { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false })!;
-        var answer = Ask($"BUILD\t{tsv}\t{(!fuzzy ? "0" : autoEdits ? "A" : "1")}\t" + string.Join(',', corpus.Fields.Select(f => $"{f.Name}:{f.Weight.ToString(CultureInfo.InvariantCulture)}")) + $"\t{(allWords ? 1 : 0)}", "BUILT");
+        var answer = Ask($"BUILD\t{tsv}\t{(!fuzzy ? "0" : autoEdits ? "A" : "1")}\t" + string.Join(',', corpus.Fields.Select(f => $"{f.Name}:{f.Weight.ToString(CultureInfo.InvariantCulture)}")) + $"\t{(allWords ? 1 : 0)}\t{(fuzzy ? 0 : 1)}", "BUILT");
         var parts = answer.Split(' ');
         _javaVersion = parts[3];
         if (long.Parse(parts[2], CultureInfo.InvariantCulture) != corpus.ProductCount) Out.Write($" ({parts[2]} documents of {corpus.ProductCount:N0})");

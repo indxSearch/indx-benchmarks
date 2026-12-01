@@ -66,14 +66,19 @@ public static class Perf
     /// the hits per search are counted only to show the engines did comparable work.
     /// </summary>
     public static void Run(List<Func<ISystem>> systems, Corpus corpus, PerfSet[] sets, int limit, int warmUp,
-        int[] threadCounts, double tpSeconds, string root, string label, double warmSeconds, IPerfProgress progress)
+        int[] threadCounts, double tpSeconds, string root, string label, double warmSeconds, IPerfProgress progress, bool warmEach = false)
     {
+        // The whole warm-up before a system's first set: its code is then compiled and its server settled.
+        // Each set after it gets the WarmUp searches and LaterWarmSeconds of its own (1 Dec 2026: the same
+        // 20 s before each of six sets was a sixth of a run), unless warmEach.
+        double laterWarm = warmEach ? warmSeconds : Math.Min(LaterWarmSeconds, warmSeconds);
         var results = new List<SystemSpeed>();
         var inProcess = new List<int>();
         foreach (var make in systems)
         {
             using var system = make();
-            if (system is not IServerSystem) inProcess.Add(results.Count);
+            // IndxServer is a server too: its memory is read in its own process, never by building it again here.
+            if (system is not IServerSystem and not IndxServerSystem) inProcess.Add(results.Count);
             progress.SystemStarted(system.Name);
             BuildCost cost;
             // The index time is a reported figure, so the build is a measured phase too: nothing drawn.
@@ -84,6 +89,7 @@ public static class Perf
             long disk = system is IServerSystem server ? server.DiskMb() : 0;
             progress.Built(system.Name, cost, disk);
             var perSet = new List<SetSpeed?>();
+            bool warmed = false;
             foreach (var set in sets)
             {
                 var (name, texts) = (set.Name, set.Texts);
@@ -91,13 +97,15 @@ public static class Perf
                 // system with no typing mode would time finished words as if typed.
                 if ((set.Typos && !system.ToleratesTypos) || (set.Typing && system is not ITyping)) { perSet.Add(null); progress.SetSkipped(system.Name, name); continue; }
                 if (system is ITyping typing) typing.Typing = set.Typing;
+                double setWarm = warmed ? laterWarm : warmSeconds;
+                warmed = true;
                 double[] times; int[] hits;
-                if (system is ISelfTimed self) { progress.Timed($"{name}: warm-up and timing inside its own process"); (times, hits) = self.Latency(texts, limit, warmSeconds); }
+                if (system is ISelfTimed self) { progress.Timed($"{name}: warm-up and timing inside its own process"); (times, hits) = self.Latency(texts, limit, setWarm); }
                 else
                 {
                     var warm = Stopwatch.StartNew();
-                    using (progress.Untimed($"{name}: warming up ({warmSeconds:0} s)"))
-                        for (int w = 0; w < warmUp || warm.Elapsed.TotalSeconds < warmSeconds; w++) system.Search(texts[w % texts.Count], limit);
+                    using (progress.Untimed($"{name}: warming up ({setWarm:0} s)"))
+                        for (int w = 0; w < warmUp || warm.Elapsed.TotalSeconds < setWarm; w++) system.Search(texts[w % texts.Count], limit);
                     // From here to SetMeasured nothing is drawn or printed (IPerfProgress.Timed).
                     progress.Timed($"{name}: timing {texts.Count} queries");
                     times = new double[texts.Count]; hits = new int[texts.Count];
@@ -135,13 +143,15 @@ public static class Perf
         report.AppendLine($"{corpus.ProductCount:N0} records, fields {string.Join(", ", corpus.Fields.Select(f => $"{f.Name} x{f.Weight}"))}. " +
             $"{string.Join(", ", sets.Select(s => $"{s.Name} {s.Texts.Count:N0}"))} queries, {limit} results asked for. Speed only: no list is judged.");
         report.AppendLine();
-        report.AppendLine($"- **Latency**: each query once on one thread, wall clock, after at least {warmUp} warm-up searches and {warmSeconds:0} seconds. In process for a library " +
+        string warmText = laterWarm == warmSeconds ? $"{warmSeconds:0} seconds" : $"{warmSeconds:0} seconds before a system's first set, {laterWarm:0} before each set after it";
+        report.AppendLine($"- **Latency**: each query once on one thread, wall clock, after at least {warmUp} warm-up searches and {warmText}. In process for a library " +
             "(Java Lucene timed inside its JVM), the whole HTTP round trip on localhost for a server.");
         if (threadCounts.Length > 0) report.AppendLine($"- **Throughput**: searches finished per second with N clients searching at once for {tpSeconds:0} s each, every client looping over the set. " +
             "A server's clients run on the same machine and share its cores.");
         report.AppendLine("- **Memory**: a server's footprint after the build (macOS footprint: in RAM or compressed); for a .NET library, what its build added to the footprint of a process holding it alone, read once it settles after the collections that hand freed memory back to the OS (a Java library's is its JVM's footprint).");
         report.AppendLine("- **Typing** sets: the last word half typed, as a search box sends it while a word is being typed: Indx's typing mode, the last word a prefix query in the others (Elasticsearch's match_bool_prefix). A system without such a mode is not run on them.");
-        report.AppendLine("- **IndxServer rows after the first** run in the same server: their memory includes what the dataset before had not yet given back, and is not for quoting; the first row's is.");
+        if (IndxServerSystem.StartedFresh) report.AppendLine("- **IndxServer** was started fresh for each of its rows (--server-fresh) and stopped after it: each row's memory is its own.");
+        else report.AppendLine("- **IndxServer rows after the first** run in the same server: their memory includes what the dataset before had not yet given back, and is not for quoting; the first row's is.");
         report.AppendLine("- **Hits**: the mean list length, shown only so a fast row that found nothing is visible.");
         report.AppendLine();
         foreach (var r in results) report.AppendLine($"- **{r.Name}**: {r.Setup}.");
@@ -207,6 +217,9 @@ public static class Perf
         Console.Out.WriteLine($"MEMORY {cost.WorkingSetMb}");
         Console.Out.Flush();
     }
+
+    /// <summary>The warm-up before each set after a system's first, in seconds (the WarmUp searches too).</summary>
+    public const double LaterWarmSeconds = 2;
 
     /// <summary>A directory's size in MB, 0 when it is not there.</summary>
     public static long DirectoryMb(string path) =>

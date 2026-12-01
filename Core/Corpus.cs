@@ -105,6 +105,41 @@ public sealed class Corpus
     };
 
     /// <summary>
+    /// The first <paramref name="count"/> records of the catalogue, the queries unchanged (--records):
+    /// a size ladder on one dataset, for an engine whose search time grows with the records. Written to a file of its own, since Indx reads the file
+    /// itself, so every system sees the same records.
+    /// </summary>
+    public Corpus FirstRecords(int count)
+    {
+        if (count >= ProductCount) return this;
+        string file = Path.Combine(Path.GetTempPath(), $"first-records-{count}-{Environment.ProcessId}.json");
+        var products = new List<Product>(count);
+        using (var stream = File.OpenRead(ProductsFile))
+        using (var w = new StreamWriter(file))
+        {
+            w.Write('[');
+            foreach (var element in JsonSerializer.DeserializeAsyncEnumerable<JsonElement>(stream).ToBlockingEnumerable())
+            {
+                if (products.Count > 0) w.Write(",\n");
+                w.Write(element.GetRawText());
+                var texts = new Dictionary<string, string>();
+                foreach (var f in Fields)
+                    if (element.TryGetProperty(f.Name, out var value) && value.ValueKind == JsonValueKind.String)
+                        texts[f.Name] = value.GetString()!;
+                products.Add(new Product(element.GetProperty("id").GetInt64(), texts));
+                if (products.Count == count) break;
+            }
+            w.Write(']');
+        }
+        Out.WriteLine($"The first {count:N0} of {ProductCount:N0} records (--records), the queries unchanged");
+        return new Corpus
+        {
+            Name = $"{Name}-first-{count}", Directory = Directory, ProductsFile = file, GradeNames = GradeNames, Gains = Gains,
+            Fields = Fields, Products = products, Queries = Queries,
+        };
+    }
+
+    /// <summary>
     /// The misspelled-record test: for every query in the sets, one extra record whose first field
     /// (the heaviest, title or name) is exactly the query as typed with its typo, as a catalogue
     /// with "Kyling vinger" in it has. The records are judged by nothing, so they neither help nor

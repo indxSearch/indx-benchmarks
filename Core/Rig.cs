@@ -9,7 +9,7 @@ namespace IndxBenchmarkHarness;
 // and the same queries. One query set per edit level: the queries as they are, then with 1, 2, 3
 // letters replaced in the longest word.
 //
-//   dotnet run -c Release --project IndxVsX -- [--data DIR] [--fields a,b] [--edits 0,1,2,3] [--queries N] [--limit N] [--license FILE] [--variants dense,hires,dense+hires] [--depths 100,500] [--pattern a,b] [--label 4.1.2] [--no-default] [--strictness ldd2] [--misspelled-records] [--dump] [--indx-thresholds 1/1]
+//   dotnet run -c Release --project IndxVsX -- [--data DIR] [--fields a,b] [--records N] [--edits 0,1,2,3] [--queries N] [--limit N] [--license FILE] [--variants dense,hires,dense+hires] [--depths 100,500] [--pattern a,b] [--label 4.1.2] [--no-default] [--strictness ldd2] [--misspelled-records] [--dump] [--indx-thresholds 1/1]
 //   speed only: --perf [--threads 1,4,14] [--tp-seconds 5] [--warm-seconds 20] [--min-longest 9]
 //   IndxServer: --indxserver URL [--server-login FILE | --server-key KEY] [--server-team T] [--server-dataset D]
 //   each comparison's own options: its README
@@ -37,6 +37,8 @@ public static class Rig
         PublicData.Check(data, args, root);
         var corpus = Corpus.Load(data);
         if (Option("--fields", "") is { Length: > 0 } only) corpus = corpus.OnlyFields(only.Split(','));
+        // --records N: the first N records only, the queries unchanged (a size ladder, Corpus.FirstRecords).
+        if (int.Parse(Option("--records", "0"), CultureInfo.InvariantCulture) is var records and > 0) corpus = corpus.FirstRecords(records);
         var eligible = corpus.Eligible(edits.Max());
         // --min-longest N: only queries whose longest word has N letters or more, so every engine may
         // correct the edits made (Meilisearch gives two typos only from 9 letters).
@@ -82,6 +84,9 @@ public static class Rig
         bool memoryOnly = Option("--memory-only", "") is { Length: > 0 };
         using var runLock = args.Contains("--perf") && !memoryOnly ? RunLock.Take(root, args.Contains("--busy-ok")) : null;
 
+        // --skip-indx: Indx rows already measured on this dataset by an earlier comparison of the same queue,
+        // which the competitor does not change (IndxBenchmarks sets it): typos, and the internal rows' names.
+        var skip = Option("--skip-indx", "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
         // --no-default leaves out the two rows with every field by pattern, so --pattern's rows lead.
         var systems = args.Contains("--no-default") ? new List<Func<ISystem>>() : new List<Func<ISystem>> { () => new IndxSystem(license), () => new IndxSystem(license, coverage: false) };
         foreach (var v in Option("--variants", "").Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -98,7 +103,7 @@ public static class Rig
             var named = patterned.Split(',', StringSplitOptions.RemoveEmptyEntries);
             // --strictness ldd2: the same rows with every field at that strictness (a source build of dev).
             var strictness = Option("--strictness", "") is { Length: > 0 } st ? st : null;
-            systems.Add(() => new IndxSystem(license, patternFields: named, strictness: strictness));
+            if (strictness != null || !skip.Contains("typos")) systems.Add(() => new IndxSystem(license, patternFields: named, strictness: strictness));
         }
         // --indxserver URL: IndxServer as a server, over HTTP like Typesense (a running server, in Release;
         // --server-key, --server-team, --server-dataset, --server-pattern; the typos from --strictness).
@@ -107,13 +112,24 @@ public static class Rig
             var serverKey = Option("--server-key", Environment.GetEnvironmentVariable("INDX_SERVER_KEY") ?? "");
             // --server-login FILE: sign in with the account in a local JSON file ({email, password}, git-ignored as
             // *.local.json) and use the token, as the bench server on 5101 is set up (README, speed only).
-            if (serverKey.Length == 0 && Option("--server-login", "") is { Length: > 0 } loginFile)
-                serverKey = IndxServerSystem.Login(serverUrl, loginFile);
-            if (serverKey.Length == 0) throw new InvalidOperationException("--indxserver needs --server-key, INDX_SERVER_KEY or --server-login");
+            string loginFile = Option("--server-login", "");
+            // --server-fresh: the harness starts the bench server itself before each IndxServer row and stops it
+            // after (IndxServerSystem.StartFresh), so every row's memory is its own, not what the row before left.
+            string? fresh = args.Contains("--server-fresh") ? IndxServerSystem.ServerFolder(root) : null;
             var serverPattern = Option("--server-pattern", "none").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(f => f != "none").ToArray();
             var serverTolerance = Option("--strictness", "TwoEdits");
             string serverTeam = Option("--server-team", "bench"), serverDataset = Option("--server-dataset", $"bench-{corpus.Name}");
-            systems.Add(() => new IndxServerSystem(serverUrl, serverTeam, serverKey, serverDataset, serverPattern, serverTolerance));
+            var rows = new List<(string Tolerance, bool Bm25f)>();
+            if (Option("--strictness", "") is { Length: > 0 } || !skip.Contains("typos")) rows.Add((serverTolerance, false));
+            // Signed in up front only when the server is already running; a fresh one signs in once started.
+            if (rows.Count > 0 && fresh == null)
+            {
+                if (serverKey.Length == 0 && loginFile.Length > 0) serverKey = IndxServerSystem.Login(serverUrl, loginFile);
+                if (serverKey.Length == 0) throw new InvalidOperationException("--indxserver needs --server-key, INDX_SERVER_KEY or --server-login");
+            }
+            if (fresh != null && serverKey.Length == 0 && loginFile.Length == 0) throw new InvalidOperationException("--server-fresh needs --server-login (the account the server is seeded with)");
+            foreach (var (tolerance, bm25f) in rows)
+                systems.Add(() => new IndxServerSystem(serverUrl, serverTeam, serverKey, serverDataset, serverPattern, tolerance, bm25f, fresh, loginFile));
         }
         // The competitor's rows, from the comparison being run (IndxVsLucene, IndxVsElasticsearch, ...).
         competitorRows?.Invoke(new RigArgs(args), systems);
@@ -121,9 +137,17 @@ public static class Rig
         // --tp-seconds each, index time, memory and disk. Java Lucene runs only here (it times itself).
         bool perf = args.Contains("--perf");
         // --threads none: latency only, no throughput (a machine too busy for load numbers to mean anything).
-        // The default steps double up to the cores (1, 2, 4, 8, then the core count), as the benchmark page draws them.
-        string threadOption = Option("--threads", string.Join(',', new[] { 1, 2, 4, 8 }.Where(t => t < Environment.ProcessorCount).Append(Environment.ProcessorCount)));
-        int[] threadCounts = threadOption == "none" ? [] : threadOption.Split(',').Select(int.Parse).ToArray();
+        // The default is one client and one per core: the two ends (1 Dec 2026; the curve between them cost a
+        // quarter of a run). --threads curve: 1, 2, 4, 8 and the core count, as the benchmark page draws them.
+        string threadOption = Option("--threads", "ends");
+        int cores = Environment.ProcessorCount;
+        int[] threadCounts = threadOption switch
+        {
+            "none" => [],
+            "ends" => new[] { 1, cores }.Distinct().ToArray(),
+            "curve" => new[] { 1, 2, 4, 8 }.Where(t => t < cores).Append(cores).ToArray(),
+            _ => threadOption.Split(',').Select(int.Parse).ToArray(),
+        };
         double tpSeconds = double.Parse(Option("--tp-seconds", "5"), CultureInfo.InvariantCulture);
         if (memoryOnly)
         {
@@ -135,7 +159,9 @@ public static class Rig
         {
             Perf.Run(systems, corpus, perfSets.ToArray(), limit, WarmUp, threadCounts, tpSeconds, root, IndxSystem.Label,
                 // --warm-seconds: the least warm-up per set; a server just built is still optimising its code at 2 s.
-                double.Parse(Option("--warm-seconds", "2"), CultureInfo.InvariantCulture), progress);
+                double.Parse(Option("--warm-seconds", "2"), CultureInfo.InvariantCulture), progress,
+                // --warm-each: the whole --warm-seconds before every query set, as before 1 Dec 2026.
+                warmEach: args.Contains("--warm-each"));
             return 0;
         }
         var results = new List<SystemResult>();
@@ -256,7 +282,7 @@ public static class Rig
             File.WriteAllText(Path.ChangeExtension(file, ".json"), System.Text.Json.JsonSerializer.Serialize(results.Select(r => new
             {
                 r.Name, r.Setup, r.Cost.Seconds, r.Cost.WorkingSetMb,
-                Sets = r.Sets.Select(x => new { x.Name, Ndcg = x.Scores.Select(q => q?.Ndcg10), x.Times }),
+                Sets = r.Sets.Select(x => new { x.Name, Ndcg = x.Scores.Select(q => q?.Ndcg10), x.Times, x.Lists }),
             })));
         Out.WriteLine($"\n{report}\nWritten to {file}");
         return 0;

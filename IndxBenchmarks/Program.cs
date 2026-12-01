@@ -53,10 +53,21 @@ string root = LocalServer.Root();
 using var queueLock = shared.Contains("--perf") ? RunLock.Take(root, shared.Contains("--busy-ok")) : null;
 var reports = new List<(string Dataset, Competition Competition, string? File, int Exit)>();
 int index = 0, count = datasets.Count * competitions.Count;
+// An Indx row that does not depend on the competitor is measured once per dataset, in the first
+// comparison that has it, and left out of the later ones (--skip-indx). The typo row depends on the
+// thresholds only, so Solr and Elasticsearch (both 3/6) share it. Not when the Indx rows are chosen by hand.
+bool handPicked = shared.Any(a => a is "--no-default" or "--pattern" or "--variants" or "--depths" or "--strictness" or "--no-bm25f" or "--skip-indx");
+string? thresholds = Option("--indx-thresholds", "") is { Length: > 0 } t ? t : null;
 foreach (var dataset in datasets)
+{
+    var measured = new HashSet<string>();
     foreach (var c in competitions)
     {
         index++;
+        // The Indx rows this comparison makes (Harness.WithDefaults), each with what makes it the same row elsewhere.
+        bool alone = c.Key is "indx" or "indxserver";
+        var rows = new List<(string Row, string Same)> { ("typos", $"{c.Side}:typos:{thresholds ?? c.Thresholds}") };
+        var skipped = handPicked ? [] : rows.Where(r => measured.Contains(r.Same)).Select(r => r.Row).ToList();
         Console.Error.WriteLine($"\n== {index} of {count}: {Path.GetFileName(dataset.TrimEnd('/'))}, {c.Name} ==");
         string own = Path.Combine(AppContext.BaseDirectory, c.Project + (OperatingSystem.IsWindows() ? ".exe" : ""));
         bool self = c.Project == "IndxBenchmarks" || !File.Exists(own);
@@ -66,6 +77,11 @@ foreach (var dataset in datasets)
         if (self) { info.ArgumentList.Add("--run"); info.ArgumentList.Add(c.Key); }
         foreach (var a in shared) info.ArgumentList.Add(a);
         info.ArgumentList.Add("--data"); info.ArgumentList.Add(dataset);
+        if (skipped.Count > 0)
+        {
+            info.ArgumentList.Add("--skip-indx"); info.ArgumentList.Add(string.Join(',', skipped));
+            Console.Error.WriteLine($"   Indx's {string.Join(" and ", skipped)} row{(skipped.Count > 1 ? "s" : "")} measured earlier on this dataset: not again.");
+        }
         using var child = Process.Start(info)!;
         string? file = null, line;
         // Its report on stdout, passed through; the status line on stderr goes straight to the terminal.
@@ -78,7 +94,9 @@ foreach (var dataset in datasets)
         reports.Add((dataset, c, file, child.ExitCode));
         // A run that fails is said and the queue goes on: a missing engine should not cost the rest.
         if (child.ExitCode != 0) Console.Error.WriteLine($"   {c.Name} on {dataset} ended with exit code {child.ExitCode}; no figures from it.");
+        else if (!handPicked) measured.UnionWith(rows.Select(r => r.Same));
     }
+}
 
 string summary = Summary(reports);
 string summaryFile = Path.Combine(root, "results", $"summary-{DateTime.UtcNow:yyyyMMdd-HHmm}.md");
@@ -95,7 +113,9 @@ static string Summary(List<(string Dataset, Competition Competition, string? Fil
     s.AppendLine($"# Summary, {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC");
     s.AppendLine();
     s.AppendLine("Latency p50 (the median) / p95 / p99 and the mean in ms on one thread (p99 from one run is noisy); throughput in searches a second at the most clients the run used. " +
-                 "Each comparison ran in a process of its own, Indx at the competitor's own typo thresholds; the reports linked have the setups.");
+                 "Each comparison ran in a process of its own, Indx at the competitor's own typo thresholds; the reports linked have the setups. " +
+                 "An Indx row the competitor does not change (the typo row at the same thresholds" +
+                 ") is measured once per dataset, in the first comparison above that has it.");
     foreach (var group in reports.GroupBy(r => r.Dataset))
     {
         s.AppendLine();

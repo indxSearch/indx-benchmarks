@@ -1,5 +1,7 @@
 using Indx.Api;
 using Lucene.Net.Analysis;
+using Lucene.Net.Analysis.Core;
+using Lucene.Net.Analysis.Miscellaneous;
 using Lucene.Net.Analysis.Standard;
 using Lucene.Net.Analysis.TokenAttributes;
 using Lucene.Net.Analysis.Util;
@@ -32,7 +34,17 @@ public sealed class LuceneSystem(bool fuzzy, bool allWords = false, bool autoEdi
     // No stop words: 4.8's StandardAnalyzer drops English ones by default ("the", "and", "for"),
     // where Java Lucene 10's, Elasticsearch's standard analyzer and Solr's text_general keep every
     // word. Left in, Lucene.NET searched fewer words than the others (23 Nov 2026).
-    private readonly Analyzer _analyzer = new StandardAnalyzer(Version, CharArraySet.EMPTY_SET);
+    // The exact row folds accents as well (ASCIIFoldingFilter, Elasticsearch's asciifolding), as Indx
+    // does: compared list by list on WANDS (30 Nov 2026), "decor" missed every "décor" here.
+    private readonly Analyzer _analyzer = fuzzy ? new StandardAnalyzer(Version, CharArraySet.EMPTY_SET) : Folding();
+    private static Analyzer Folding() => Analyzer.NewAnonymous((field, reader) =>
+    {
+        var source = new StandardTokenizer(Version, reader);
+        TokenStream stream = new StandardFilter(Version, source);
+        stream = new LowerCaseFilter(Version, stream);
+        stream = new ASCIIFoldingFilter(stream);
+        return new TokenStreamComponents(source, stream);
+    });
     private IndexSearcher? _searcher;
     private string[] _fields = [];
     private Dictionary<string, float> _boosts = [];
@@ -40,7 +52,7 @@ public sealed class LuceneSystem(bool fuzzy, bool allWords = false, bool autoEdi
     // Plain Lucene matches whole words only: no typo, no part of a word. It is in the table as the
     // speed of doing less, not as a system that does what Indx does, and its name says so.
     public string Name => (fuzzy ? "Lucene.NET fuzzy" : "Lucene.NET, exact words only") + (allWords ? ", every word required" : "");
-    public string Setup => "Lucene.NET 4.8.0-beta00018, StandardAnalyzer without stop words, BM25Similarity, RAMDirectory merged to one segment, every field stored as well as indexed, " +
+    public string Setup => "Lucene.NET 4.8.0-beta00018, " + (fuzzy ? "StandardAnalyzer without stop words" : "StandardAnalyzer's tokenizer and lower case without stop words, and ASCIIFoldingFilter") + ", BM25Similarity, RAMDirectory merged to one segment, every field stored as well as indexed, " +
         (fuzzy ? $"a FuzzyQuery ({(autoEdits ? "Elasticsearch's AUTO: a TermQuery up to two letters, one edit up to five, two from six" : "two edits")}) per term and field, boosted by the corpus weights, " + (allWords ? "every term required (MUST)" : "OR between terms")
                : "MultiFieldQueryParser with the corpus weights as boosts, " + (allWords ? "AND between terms" : "OR between terms"));
 

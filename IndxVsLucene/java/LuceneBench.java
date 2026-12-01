@@ -6,6 +6,9 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.apache.lucene.analysis.Analyzer;
+import org.apache.lucene.analysis.LowerCaseFilter;
+import org.apache.lucene.analysis.miscellaneous.ASCIIFoldingFilter;
+import org.apache.lucene.analysis.standard.StandardTokenizer;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.standard.StandardAnalyzer;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
@@ -24,14 +27,24 @@ import org.apache.lucene.store.ByteBuffersDirectory;
  * letters, one edit up to five, two from six). It times itself, so no pipe is in the numbers.
  *
  * Commands, one per line on stdin, one answer line on stdout:
- *   BUILD tsv fuzzy name:weight,...   -> BUILT seconds documents java-version
+ *   BUILD tsv fuzzy name:weight,... allWords fold -> BUILT seconds documents java-version
+ *     (fold 1: accents folded, ASCIIFoldingFilter, as the exact row does since 30 Nov 2026)
  *   LATENCY queries limit [warm s]    -> TIMES ms,ms,...;HITS n,n,...   (after the warm-up)
  *   THROUGHPUT queries limit threads seconds -> QPS x
  *   TYPING 1|0                        -> OK   (the last word a PrefixQuery: match_bool_prefix)
  *   QUIT
  */
 public class LuceneBench {
-    static final Analyzer analyzer = new StandardAnalyzer();
+    static Analyzer analyzer = new StandardAnalyzer();
+    static Analyzer folding() {
+        return new Analyzer() {
+            @Override protected TokenStreamComponents createComponents(String field) {
+                var source = new StandardTokenizer();
+                TokenStream stream = new ASCIIFoldingFilter(new LowerCaseFilter(source));
+                return new TokenStreamComponents(source, stream);
+            }
+        };
+    }
     static IndexSearcher searcher;
     static String[] fields;
     static float[] boosts;
@@ -47,7 +60,7 @@ public class LuceneBench {
         for (String line; (line = in.readLine()) != null; ) {
             String[] a = line.split("\t");
             switch (a[0]) {
-                case "BUILD" -> { allWords = a.length > 4 && a[4].equals("1"); auto = a[2].equals("A"); out.println(build(a[1], !a[2].equals("0"), a[3])); }
+                case "BUILD" -> { allWords = a.length > 4 && a[4].equals("1"); if (a.length > 5 && a[5].equals("1")) analyzer = folding(); auto = a[2].equals("A"); out.println(build(a[1], !a[2].equals("0"), a[3])); }
                 case "LATENCY" -> out.println(latency(read(a[1]), Integer.parseInt(a[2]), a.length > 3 ? Double.parseDouble(a[3]) : 2));
                 case "TYPING" -> { typing = a[1].equals("1"); out.println("OK"); }
                 case "THROUGHPUT" -> out.println("QPS " + throughput(read(a[1]), Integer.parseInt(a[2]), Integer.parseInt(a[3]), Double.parseDouble(a[4])));

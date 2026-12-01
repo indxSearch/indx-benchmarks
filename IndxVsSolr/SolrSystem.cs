@@ -35,7 +35,7 @@ public sealed class SolrSystem(bool fuzzy, bool allWords = false, bool merge = f
     private string _version = "?";
 
     public string Name => (fuzzy ? (autoEdits ? "Solr, fuzzy (term~ by AUTO)" : "Solr, fuzzy (term~)") : "Solr, exact words only") + (allWords ? ", every word required" : "");
-    public string Setup => $"Solr {_version} standalone on localhost, heap 4 GB" + (merge ? ", optimized to one segment" : "") + ", the _default configset with the query result cache removed and every field text_general, " +
+    public string Setup => $"Solr {_version} standalone on localhost, heap 4 GB" + (merge ? ", optimized to one segment" : "") + ", the _default configset with the query result cache removed and every field " + (fuzzy ? "text_general" : "a text type of StandardTokenizer, LowerCaseFilter and ASCIIFoldingFilter (text_general without its stop filter and synonyms, which are empty, and with accents folded)") + ", " +
         "maxBooleanClauses raised to 100 000 (the default 1 024 refuses a fuzzy query of six words over four fields), edismax with the corpus weights in qf, q.op " + (allWords ? "AND" : "OR") + (fuzzy ? (autoEdits ? ", every term written term~1 or term~2 by Elasticsearch's AUTO (none up to two letters, one up to five, two from six)" : ", every term written term~ (two edits)") : "") + ", fl=id";
 
     private static string Home => Directory.GetDirectories(LocalServer.Engines, "solr-*").Single();
@@ -64,7 +64,15 @@ public sealed class SolrSystem(bool fuzzy, bool allWords = false, bool merge = f
         var clock = System.Diagnostics.Stopwatch.StartNew();
         LocalServer.Check(http.GetAsync($"admin/cores?action=CREATE&name={Core}&instanceDir={Core}").Result, "create core");
         LocalServer.Check(http.PostAsJsonAsync($"{Core}/config", new Dictionary<string, object> { ["set-user-property"] = new Dictionary<string, string> { ["update.autoCreateFields"] = "false" } }).Result, "schemaless off");
-        var add = corpus.Fields.Select(f => new { name = f.Name, type = "text_general", stored = true, indexed = true, multiValued = false }).ToArray();
+        // The exact row folds accents (ASCIIFoldingFilter), as Indx does and as the Lucene rows' exact rows do (30 Nov 2026).
+        if (!fuzzy)
+            LocalServer.Check(http.PostAsJsonAsync($"{Core}/schema", new Dictionary<string, object> { ["add-field-type"] = new
+            {
+                name = "text_folded", @class = "solr.TextField", positionIncrementGap = "100",
+                analyzer = new { tokenizer = new { @class = "solr.StandardTokenizerFactory" }, filters = new object[] { new { @class = "solr.LowerCaseFilterFactory" }, new { @class = "solr.ASCIIFoldingFilterFactory" } } },
+            } }).Result, "field type");
+        string type = fuzzy ? "text_general" : "text_folded";
+        var add = corpus.Fields.Select(f => new { name = f.Name, type, stored = true, indexed = true, multiValued = false }).ToArray();
         LocalServer.Check(http.PostAsJsonAsync($"{Core}/schema", new Dictionary<string, object> { ["add-field"] = add }).Result, "schema");
 
         var batch = new List<Dictionary<string, string>>(5_000);

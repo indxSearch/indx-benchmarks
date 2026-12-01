@@ -20,11 +20,11 @@
     <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
   </PropertyGroup>
 
-  <!-- Which Indx: the IndxSearchLib package by default, 6.0.0-rc2 (-p:IndxPackage=<version> for another), or a source build with
+  <!-- Which Indx: the IndxSearchLib package by default, 6.0.0-rc3 (-p:IndxPackage=<version> for another), or a source build with
        -p:IndxSource=<Indx.csproj>, a path from this folder (the repository root) or absolute.
        -p:IndxFieldApi=v6 for a source build of 6.0. Read in Core, which every project references. -->
   <PropertyGroup>
-    <IndxPackage Condition="'$(IndxPackage)' == ''">6.0.0-rc2</IndxPackage>
+    <IndxPackage Condition="'$(IndxPackage)' == ''">6.0.0-rc3</IndxPackage>
     <IndxSourcePath Condition="'$(IndxSource)' != '' and $([System.IO.Path]::IsPathRooted('$(IndxSource)'))">$(IndxSource)</IndxSourcePath>
     <IndxSourcePath Condition="'$(IndxSource)' != '' and !$([System.IO.Path]::IsPathRooted('$(IndxSource)'))">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)$(IndxSource)'))</IndxSourcePath>
   </PropertyGroup>

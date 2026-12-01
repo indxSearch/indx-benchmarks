@@ -19,8 +19,14 @@ namespace IndxBenchmarkHarness;
 /// finished (Match.CursorAt 0), as Typesense's is a whole query. Afterwards the dataset is deleted,
 /// so the next system has the memory.
 /// </summary>
-public sealed class IndxServerSystem(string baseUrl, string team, string key, string dataset, string[] patternFields, string tolerance, bool bm25f = false) : ISystem, ITyping
+public sealed class IndxServerSystem(string baseUrl, string team, string key, string dataset, string[] patternFields, string tolerance, bool bm25f = false,
+    string? freshFolder = null, string loginFile = "") : ISystem, ITyping
 {
+    private Process? _started;
+    private static bool StatisticsOn => Environment.GetEnvironmentVariable("INDX_SERVER_STATISTICS") == "1";
+
+    /// <summary>Whether a row of this run started its own server (--server-fresh), for the report.</summary>
+    public static bool StartedFresh { get; private set; }
     /// <summary>At Exact it finds no misspelled word: the queries as typed alone. BM25F alone (mode Bm25f,
     /// not reranked: Indx's any-word search) is exact too, with words only.</summary>
     public bool ToleratesTypos => !bm25f && !tolerance.Equals("Exact", StringComparison.OrdinalIgnoreCase);
@@ -44,11 +50,18 @@ public sealed class IndxServerSystem(string baseUrl, string team, string key, st
     private readonly int? TwoEditsFrom = int.TryParse(Environment.GetEnvironmentVariable("INDX_TWO_EDITS_FROM"), out var t) ? t : null;
     private string Thresholds => OneEditFrom is null && TwoEditsFrom is null ? "" : $", edits from {OneEditFrom?.ToString() ?? "3"}/{TwoEditsFrom?.ToString() ?? "6"}";
 
+    /// <summary>The Exact row does an exact-words competitor's job, as the library's (30 Nov 2026):
+    /// candidates.fallback, ranking.rerank and match.joinedWords false; INDX_EXACT_AS_SHIPPED=1 keeps them on.
+    /// Word links and the shortest word are the index's, which the server does not take over HTTP: they stay
+    /// as shipped, so the server's exact row still does a little more than the competitor's.</summary>
+    private bool AsLucene => !bm25f && tolerance.Equals("Exact", StringComparison.OrdinalIgnoreCase) && Environment.GetEnvironmentVariable("INDX_EXACT_AS_SHIPPED") != "1";
+
     public string Name => $"IndxServer {_version}, " + (patternFields.Length == 0 ? "words only" : $"pattern on {string.Join("+", patternFields)}") + $", {tolerance}{Thresholds}" + (bm25f ? ", BM25F alone" : "");
     public string Setup => $"IndxServer on Indx {_version} (Release) on {baseUrl}, dataset '{dataset}' made over HTTP: every field matched by its words, " +
         $"by pattern as well on {string.Join(", ", patternFields)}, the corpus weights as Weight, a profile per field with Tolerance {tolerance} and " +
-        "RerankWeight the corpus weight over the heaviest (PUT fields/profiles); a search is POST search with the text finished (match.cursorAt 0; in the typing sets left out, the last word as typed)" + (bm25f ? ", mode Bm25f and ranking.rerank false" : "") +
-        (OneEditFrom is { } one ? $", match.oneEditFrom {one}" : "") + (TwoEditsFrom is { } two ? $", match.twoEditsFrom {two}" : "");
+        "RerankWeight the corpus weight over the heaviest (PUT fields/profiles); a search is POST search with the text finished (match.cursorAt 0; in the typing sets left out, the last word as typed)" + (bm25f ? ", mode Bm25f and ranking.rerank false" : AsLucene ? ", candidates.fallback, ranking.rerank and match.joinedWords false and mode Exact (every word required, whole, in BM25F's order, as the competitor's exact row; the shortest word of 2 as shipped, an index setting the server does not take over HTTP)" : "") +
+        (OneEditFrom is { } one ? $", match.oneEditFrom {one}" : "") + (TwoEditsFrom is { } two ? $", match.twoEditsFrom {two}" : "") +
+        (freshFolder != null ? $"; the server started fresh for this row, statistics {(StatisticsOn ? "on" : "off")}" : "");
 
     /// <summary>A sign-in token for the account in <paramref name="file"/> ({email, password}).</summary>
     public static string Login(string baseUrl, string file)
@@ -62,6 +75,11 @@ public sealed class IndxServerSystem(string baseUrl, string team, string key, st
 
     public BuildCost Build(Corpus corpus)
     {
+        if (freshFolder != null)
+        {
+            StartFresh(freshFolder);
+            if (key.Length == 0) key = Login(baseUrl, loginFile);
+        }
         _http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
         // The server holds what it held before the run too (memory freed by datasets put to sleep
         // stays in .NET's heap for reuse): its footprint before the build is said beside the after.
@@ -108,13 +126,17 @@ public sealed class IndxServerSystem(string baseUrl, string team, string key, st
 
     public long[] Search(string text, int limit)
     {
-        var match = new Dictionary<string, int>();
+        var match = new Dictionary<string, object>();
         if (!Typing) match["cursorAt"] = 0;
         if (OneEditFrom is { } one) match["oneEditFrom"] = one;
         if (TwoEditsFrom is { } two) match["twoEditsFrom"] = two;
+        if (AsLucene) match["joinedWords"] = false;
         // SearchMode.Bm25f is 0 over HTTP (no string enums on the server).
         object body = bm25f ? new { text, maxNumberOfRecordsToReturn = limit, match, mode = 0, ranking = new { rerank = false } }
-                            : new { text, maxNumberOfRecordsToReturn = limit, match };
+                    // mode 2 is SearchMode.Exact (6.0.0-rc3 on): word links and synonyms off too, which no
+                    // other setting reaches over HTTP; the settings beside it are what it implies, for a server without it.
+                    : AsLucene ? new { text, maxNumberOfRecordsToReturn = limit, match, mode = 2, candidates = new { fallback = false }, ranking = new { rerank = false } }
+                    : new { text, maxNumberOfRecordsToReturn = limit, match };
         using var response = _http.PostAsJsonAsync($"{Route}/search", body).Result;
         Check(response, "search");
         using var doc = JsonDocument.Parse(response.Content.ReadAsStream());
@@ -183,6 +205,76 @@ public sealed class IndxServerSystem(string baseUrl, string team, string key, st
         catch (Exception e) { Out.WriteLine($"\n  memory {when}: no reading ({e.GetBaseException().Message})"); }
     }
 
+    /// <summary>The server's folder for --server-fresh, built in Release: INDX_SERVER_DIR (README).</summary>
+    public static string ServerFolder(string root)
+    {
+        string fallback = Path.Combine(root, "..", "Indx");  // a clone of github.com/indxSearch/Indx beside the harness: the server at its root
+        string folder = Path.GetFullPath(Environment.GetEnvironmentVariable("INDX_SERVER_DIR") ?? fallback);
+        if (!File.Exists(Binary(folder)))
+            throw new RunRefused($"--server-fresh: no Release build of IndxServer at {Binary(folder)}. Build it as the README says, or set INDX_SERVER_DIR.");
+        return folder;
+    }
+
+    private static string Binary(string folder) => Path.Combine(folder, "bin", "Release", "net10.0", "IndxServer" + (OperatingSystem.IsWindows() ? ".exe" : ""));
+
+    /// <summary>
+    /// --server-fresh: whatever IndxServer listens on the port is stopped, and the build in
+    /// <paramref name="folder"/> started as the README starts it (Production, plain HTTP, the admin seeded
+    /// from the login file), so the row's memory starts from an empty server. Its environment is this
+    /// process's, so Statistics__Enabled=false and the like reach it. Stopped again in Dispose.
+    /// </summary>
+    private void StartFresh(string folder)
+    {
+        var url = new Uri(baseUrl);
+        StopListener(url.Port);
+        var account = JsonNode.Parse(File.ReadAllText(loginFile))!;
+        var info = new ProcessStartInfo(Binary(folder)) { WorkingDirectory = folder, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        info.ArgumentList.Add("--no-monitor");
+        info.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+        info.Environment["ASPNETCORE_URLS"] = $"http://127.0.0.1:{url.Port}";
+        info.Environment["Identity__AdminEmail"] = (string?)account["email"];
+        info.Environment["Identity__AdminInitialPassword"] = (string?)account["password"];
+        info.Environment["Identity__SkipPasswordChangeForSeed"] = "true";
+        // Statistics off: the other engines log no searches by default. INDX_SERVER_STATISTICS=1 keeps them on.
+        if (!StatisticsOn) info.Environment["Statistics__Enabled"] = "false";
+        _started = Process.Start(info)!;
+        StartedFresh = true;
+        _started.OutputDataReceived += (_, _) => { }; _started.ErrorDataReceived += (_, _) => { };
+        _started.BeginOutputReadLine(); _started.BeginErrorReadLine();
+        using var probe = new HttpClient { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(5) };
+        var waited = Stopwatch.StartNew();
+        using (Ticker.Start("starting a fresh IndxServer"))
+            for (; waited.Elapsed < TimeSpan.FromMinutes(10); Thread.Sleep(500))
+            {
+                if (_started.HasExited) throw new InvalidOperationException($"IndxServer ended at startup with exit code {_started.ExitCode}");
+                try { using var r = probe.GetAsync("").Result; if ((int)r.StatusCode < 500) { Out.Write($" (fresh server up in {waited.Elapsed.TotalSeconds:0} s)"); return; } }
+                catch (AggregateException) { }
+            }
+        throw new TimeoutException("IndxServer did not answer within ten minutes of starting");
+    }
+
+    /// <summary>Stops the IndxServer listening on <paramref name="port"/>; anything else there is refused, not killed.</summary>
+    private static void StopListener(int port)
+    {
+        var lsof = Process.Start(new ProcessStartInfo("lsof", $"-nP -iTCP:{port} -sTCP:LISTEN -t") { RedirectStandardOutput = true })!;
+        var pids = lsof.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(p => int.Parse(p, CultureInfo.InvariantCulture)).ToList();
+        lsof.WaitForExit();
+        foreach (var pid in pids)
+        {
+            using var p = Process.GetProcessById(pid);
+            if (p.ProcessName != "IndxServer") throw new RunRefused($"--server-fresh: port {port} is held by {p.ProcessName} ({pid}), not an IndxServer");
+            Stop(p);
+        }
+    }
+
+    /// <summary>Asked to stop (SIGTERM, so its stores close), killed after 30 s.</summary>
+    private static void Stop(Process p)
+    {
+        if (p.HasExited) return;
+        using (var term = Process.Start("kill", ["-TERM", p.Id.ToString(CultureInfo.InvariantCulture)])) term.WaitForExit();
+        if (!p.WaitForExit(30_000)) { p.Kill(entireProcessTree: true); p.WaitForExit(); }
+    }
+
     public void Dispose()
     {
         // Deleted, not put to sleep: a dataset made with the default keep-alive is loaded again by
@@ -191,5 +283,6 @@ public sealed class IndxServerSystem(string baseUrl, string team, string key, st
         MemoryReading("after two aggressive collections", "?collect=aggressive");
         try { _http.DeleteAsync(Route).Result.Dispose(); } catch (Exception) { }
         _http.Dispose();
+        if (_started != null) { Stop(_started); _started.Dispose(); }
     }
 }

@@ -14,7 +14,7 @@ public sealed record Competition(
     Action<RigArgs, List<Func<ISystem>>> Rows)
 {
     /// <summary>The project that runs it headless: what a published command line names.</summary>
-    public string Project => Key == "indx" || Key == "indxserver" ? "IndxBenchmarks" : "IndxVs" + Name.Split(' ')[0];
+    public string Project => Key == "indx" || Key == "indxserver" ? "IndxBenchmarks" : "IndxVs" + Name.Split(' ')[0].Split('.')[0];
 
     /// <summary>Indx alone, as the library or as IndxServer: no competitor rows.</summary>
     public static readonly Competition IndxLibrary = new("indx", "Indx alone (library)", IndxSide.Library, "3/6", "its defaults", "", (_, _) => { });
