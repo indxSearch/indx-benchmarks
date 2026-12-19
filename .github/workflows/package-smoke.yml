@@ -1,0 +1,84 @@
+# Installs the Indx package from NuGet on each platform and runs the smoke test in smoke/ with it.
+# No licence file is used: the test checks the 100,000 record limit as well.
+name: Package smoke test
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The Indx version on NuGet
+        default: 6.1.2
+  push:
+    branches: [main]
+    paths: [smoke/**, .github/workflows/package-smoke.yml]
+permissions:
+  contents: read
+env:
+  VERSION: ${{ inputs.version || '6.1.2' }}
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+jobs:
+  machine:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows x64, os: windows-latest }
+          - { name: Linux x64, os: ubuntu-latest }
+          - { name: macOS Apple silicon, os: macos-latest }
+          - { name: macOS Intel, os: macos-15-intel }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet run --project smoke/Smoke.csproj -c Release -p:IndxVersion=${{ env.VERSION }}
+        shell: bash
+
+  # Older and other Linux distributions than the runner's, in containers, with the program published self-contained.
+  linux:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - buildpack-deps:buster     # Debian 10, glibc 2.28: the oldest the package is built for
+          - redhat/ubi8               # RHEL 8, glibc 2.28
+          - mcr.microsoft.com/dotnet/runtime-deps:10.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet publish smoke/Smoke.csproj -c Release -r linux-x64 --self-contained -p:IndxVersion=${{ env.VERSION }} -o out
+      - run: docker run --rm -v "$PWD/out:/app:ro" --entrypoint /app/Smoke ${{ matrix.image }}
+
+  # Platforms the package has no library for yet. These do not fail the run: each says what it found.
+  not-yet:
+    name: ${{ matrix.name }} (not in the package yet)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux Arm, os: ubuntu-24.04-arm }
+          - { name: Windows Arm, os: windows-11-arm }
+          - { name: Alpine x64, os: ubuntu-latest, alpine: true }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - shell: bash
+        run: |
+          if [ -n "${{ matrix.alpine }}" ]; then
+            dotnet publish smoke/Smoke.csproj -c Release -r linux-musl-x64 --self-contained -p:IndxVersion=$VERSION -o out
+            run() { docker run --rm -v "$PWD/out:/app:ro" --entrypoint /app/Smoke mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine; }
+          else
+            dotnet build smoke/Smoke.csproj -c Release -p:IndxVersion=$VERSION
+            run() { dotnet smoke/bin/Release/net10.0/Smoke.dll; }
+          fi
+          if run; then echo "::warning title=${{ matrix.name }}::It works now: move it to the platforms that must pass"
+          else echo "::notice title=${{ matrix.name }}::Indx $VERSION does not run here yet"; fi

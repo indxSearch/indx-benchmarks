@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Indx package from NuGet, used as any project uses it. -p:IndxVersion=<version> for another version. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IndxVersion Condition="'$(IndxVersion)' == ''">6.1.2</IndxVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Indx" Version="[$(IndxVersion)]" />
+  </ItemGroup>
+</Project>

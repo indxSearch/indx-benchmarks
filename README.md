@@ -154,6 +154,7 @@ for), `--min-longest N`, `--indx-thresholds one/two`, `--threads 1,4,14` (or `cu
 | `IndxVsMeilisearch` | the Indx server against Meilisearch |
 | `IndxVsTypesense` | the Indx server against Typesense |
 | `IndxBenchmarks` | several comparisons on several datasets as one queue, with a summary |
+| `smoke` | a short check that the Indx package works on a machine, run on Windows, Linux and macOS by the workflow in `.github/workflows` |
 | `Core` | what they share: the corpora and query sets, the timing loop, the throughput test, the reports |
 
 ## Licence
