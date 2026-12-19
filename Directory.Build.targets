@@ -1,0 +1,24 @@
+<Project>
+  <!-- A source build records the commit it was built from, so a report names exactly the Indx it measured
+       ("from source, commit 1a2b3c4d"; IndxBuild.cs). "+changes" when the checkout has uncommitted edits. -->
+  <Target Name="IndxSourceCommit" BeforeTargets="GetAssemblyAttributes" Condition="'$(IndxSourcePath)' != ''">
+    <PropertyGroup>
+      <_IndxSourceDir>$([System.IO.Path]::GetDirectoryName('$(IndxSourcePath)'))</_IndxSourceDir>
+    </PropertyGroup>
+    <Exec Command="git -C &quot;$(_IndxSourceDir)&quot; rev-parse --short=8 HEAD" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_IndxSourceCommit" />
+    </Exec>
+    <Exec Command="git -C &quot;$(_IndxSourceDir)&quot; status --porcelain --untracked-files=no" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_IndxSourceChanges" />
+    </Exec>
+    <PropertyGroup>
+      <_IndxSourceSuffix Condition="'$(_IndxSourceChanges)' != ''">+changes</_IndxSourceSuffix>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>IndxSourceCommit</_Parameter1>
+        <_Parameter2>$(_IndxSourceCommit)$(_IndxSourceSuffix)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+</Project>
