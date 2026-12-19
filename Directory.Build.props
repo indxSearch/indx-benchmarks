@@ -20,11 +20,11 @@
     <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
   </PropertyGroup>
 
-  <!-- Which Indx: the Indx package by default, 6.1.1 (-p:IndxPackage=<version> for another), or a source build with
+  <!-- Which Indx: the Indx package by default, 6.1.2 (-p:IndxPackage=<version> for another), or a source build with
        -p:IndxSource=<Indx.csproj>, a path from this folder (the repository root) or absolute.
        -p:IndxFieldApi=v6 for a source build of 6.0. Read in Core, which every project references. -->
   <PropertyGroup>
-    <IndxPackage Condition="'$(IndxPackage)' == ''">6.1.1</IndxPackage>
+    <IndxPackage Condition="'$(IndxPackage)' == ''">6.1.2</IndxPackage>
     <IndxPackageId Condition="'$(IndxPackageId)' == ''">Indx</IndxPackageId>
     <IndxSourcePath Condition="'$(IndxSource)' != '' and $([System.IO.Path]::IsPathRooted('$(IndxSource)'))">$(IndxSource)</IndxSourcePath>
     <IndxSourcePath Condition="'$(IndxSource)' != '' and !$([System.IO.Path]::IsPathRooted('$(IndxSource)'))">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)$(IndxSource)'))</IndxSourcePath>

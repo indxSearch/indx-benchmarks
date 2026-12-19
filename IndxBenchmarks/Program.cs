@@ -30,7 +30,7 @@ if (Option("--summarize", "") is { Length: > 0 } written)
     var from = written.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(w => w.Split('=', 2))
         .Select(w => (w[0], Find(Option("--as", "lucene")), (string?)Path.GetFullPath(w[1]), 0)).ToList();
     string text = Summary(from);
-    string target = Option("--out", Path.Combine(LocalServer.Root(), "results", $"summary-{DateTime.UtcNow:yyyyMMdd-HHmm}.md"));
+    string target = Option("--out", ResultFile.Next(Path.Combine(LocalServer.Root(), "results"), "summary"));
     File.WriteAllText(target, text);
     Console.WriteLine($"{text}\nSummary written to {target}");
     return 0;
@@ -99,7 +99,7 @@ foreach (var dataset in datasets)
 }
 
 string summary = Summary(reports);
-string summaryFile = Path.Combine(root, "results", $"summary-{DateTime.UtcNow:yyyyMMdd-HHmm}.md");
+string summaryFile = ResultFile.Next(Path.Combine(root, "results"), "summary");
 Directory.CreateDirectory(Path.GetDirectoryName(summaryFile)!);
 File.WriteAllText(summaryFile, summary);
 Console.WriteLine($"\n{summary}\nSummary written to {summaryFile}");

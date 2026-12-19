@@ -275,7 +275,7 @@ public static class Rig
 
         string outDir = Path.Combine(root, "results");
         System.IO.Directory.CreateDirectory(outDir);
-        string file = Path.Combine(outDir, $"{corpus.Name.Replace(' ', '-').Replace('(', '-').Replace(")", "")}{(IndxSystem.Label is { Length: > 0 } lb ? "-" + lb : "")}-{DateTime.UtcNow:yyyyMMdd-HHmm}.md");
+        string file = ResultFile.Next(outDir, $"{corpus.Name.Replace(' ', '-').Replace('(', '-').Replace(")", "")}{(IndxSystem.Label is { Length: > 0 } lb ? "-" + lb : "")}");
         File.WriteAllText(file, report.ToString());
         // Per query, for pairing systems measured in separate runs (one Indx version per process).
         if (args.Contains("--dump"))

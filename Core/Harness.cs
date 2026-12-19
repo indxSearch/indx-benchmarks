@@ -109,7 +109,7 @@ public static class Harness
             // The library's thresholds need 6.0; IndxServer takes them over HTTP whatever this build is.
             if (competition.Side == IndxSide.Library && !IndxSystem.SetsEditThresholds && !isDefault)
                 throw new InvalidOperationException($"This Indx build cannot be set to {thresholds} (Match.OneEditFrom is 6.0's), so the comparison would not be " +
-                    $"at {competition.Name}'s typo thresholds. Build against 6.0 or later: the default package (Indx 6.1.1), or a source build with -p:IndxFieldApi=v6.");
+                    $"at {competition.Name}'s typo thresholds. Build against 6.0 or later: the default package (Indx 6.1.2), or a source build with -p:IndxFieldApi=v6.");
             Environment.SetEnvironmentVariable("INDX_ONE_EDIT_FROM", isDefault ? null : one.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Environment.SetEnvironmentVariable("INDX_TWO_EDITS_FROM", isDefault ? null : two.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Console.Error.WriteLine(chosen is null

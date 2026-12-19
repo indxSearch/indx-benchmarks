@@ -184,7 +184,7 @@ public static class Perf
 
         string outDir = Path.Combine(root, "results");
         Directory.CreateDirectory(outDir);
-        string file = Path.Combine(outDir, $"{corpus.Name.Replace(' ', '-').Replace('(', '-').Replace(")", "")}-perf{(label.Length > 0 ? "-" + label : "")}-{DateTime.UtcNow:yyyyMMdd-HHmm}.md");
+        string file = ResultFile.Next(outDir, $"{corpus.Name.Replace(' ', '-').Replace('(', '-').Replace(")", "")}-perf{(label.Length > 0 ? "-" + label : "")}");
         File.WriteAllText(file, report.ToString());
         File.WriteAllText(Path.ChangeExtension(file, ".json"), JsonSerializer.Serialize(results));
         progress.Finished(file, report.ToString());
