@@ -12,6 +12,7 @@ public static class ElasticsearchCompetition
     public static readonly Competition Value = new("elasticsearch", "Elasticsearch", IndxSide.Server, "3/6",
         "AUTO, 1 edit from 3 letters, 2 from 6", "engines/elasticsearch-*", (a, systems) =>
         {
+            if (a.ExactRows) systems.Add(() => new ElasticsearchSystem(fuzzy: false, a.AllWords, a.Merge));
                 systems.Add(() => new ElasticsearchSystem(fuzzy: true, a.AllWords, a.Merge));
         });
 }

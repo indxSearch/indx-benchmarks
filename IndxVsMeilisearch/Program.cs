@@ -12,6 +12,7 @@ public static class MeilisearchCompetition
     public static readonly Competition Value = new("meilisearch", "Meilisearch", IndxSide.Server, "5/9",
         "1 typo from 5 letters, 2 from 9", "engines/meilisearch", (a, systems) =>
         {
+            if (a.ExactRows) systems.Add(() => new MeilisearchSystem(typos: false, a.AllWords));
                 systems.Add(() => new MeilisearchSystem(typos: true, a.AllWords));
         });
 }

@@ -29,8 +29,10 @@ with its fuzzy matching on, set the same way on both sides.
 - **Each engine otherwise as it ships**: its default analyzer and scoring, the field weights as its
   boosts, nothing tuned.
 
-An engine with fuzzy matching off is faster on words spelt right, and finds no misspelt word. That
-search is not what Indx is for, and it is not measured here.
+Beside the typo-tolerant search, each comparison measures **exact words**: Indx at exact words, the
+competitor with its fuzzy matching off, every word required on both sides. An engine is faster that
+way on words spelt right, and finds no misspelt word, so these rows run on the queries as typed and
+not on the ones with edits. `--no-exact` leaves them out.
 
 ## The searches
 
@@ -47,8 +49,8 @@ The queries of each dataset, timed set by set:
 Each system is warmed up before its first set (at least 300 searches and `--warm-seconds`), and
 each set after it for 300 searches and two seconds; then the set is timed on one thread. Throughput
 is measured with one client and with as many as the machine has cores (`--threads curve` for 1, 2,
-4, 8 and the cores; `--warm-each` for the whole warm-up before every set, as indx.co/benchmarks
-was measured).
+4, 8 and the cores, as indx.co/benchmarks draws them; `--warm-each` for the whole warm-up before
+every set).
 
 ## Data
 
@@ -115,6 +117,15 @@ dotnet run -c Release --project IndxBenchmarks -- --run solr,elasticsearch,types
     --data data/esci-us,data/corpus --perf --min-longest 9 --warm-seconds 20 --server-fresh
 ```
 
+The runs behind indx.co/benchmarks add `--threads curve`, and `--merge` for Elasticsearch and Solr:
+their index merged into one segment after the load, as both Lucenes' is here. It matters: Solr's
+fuzzy searches take about twice as long on the segments its own merging leaves.
+
+```bash
+dotnet run -c Release --project IndxBenchmarks -- --run solr,elasticsearch --merge \
+    --data data/esci-us --perf --min-longest 9 --warm-seconds 20 --threads curve --server-fresh
+```
+
 In a queue, an Indx row that the competitor does not change (the same typo rule: Solr and
 Elasticsearch are both 3/6) is measured once per dataset, in the first comparison that has it.
 
@@ -128,7 +139,8 @@ anyway, not for quoting.
 
 Options every comparison takes: `--data DIR`, `--queries N`, `--limit N` (the rows a search asks
 for), `--min-longest N`, `--indx-thresholds one/two`, `--threads 1,4,14` (or `curve`, or `none`),
-`--tp-seconds 5`, `--warm-seconds 20`, `--warm-each`, `--server-fresh`, `--label`, `--license FILE`. Per comparison: `--no-lucene`, `--no-java-lucene`,
+`--tp-seconds 5`, `--warm-seconds 20`, `--warm-each`, `--server-fresh`, `--label`, `--license FILE`,
+`--no-exact`. Per comparison: `--no-lucene`, `--no-java-lucene`,
 `--lucene-fuzziness 2` (Lucene), `--solr-fuzziness 2` (Solr), `--merge` (Elasticsearch, Solr),
 `--typesense-typos N`.
 

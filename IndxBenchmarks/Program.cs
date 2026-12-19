@@ -57,6 +57,7 @@ int index = 0, count = datasets.Count * competitions.Count;
 // comparison that has it, and left out of the later ones (--skip-indx). The typo row depends on the
 // thresholds only, so Solr and Elasticsearch (both 3/6) share it. Not when the Indx rows are chosen by hand.
 bool handPicked = shared.Any(a => a is "--no-default" or "--pattern" or "--variants" or "--depths" or "--strictness" or "--no-bm25f" or "--skip-indx");
+handPicked |= shared.Contains("--indx-exact");
 string? thresholds = Option("--indx-thresholds", "") is { Length: > 0 } t ? t : null;
 foreach (var dataset in datasets)
 {
@@ -67,6 +68,7 @@ foreach (var dataset in datasets)
         // The Indx rows this comparison makes (Harness.WithDefaults), each with what makes it the same row elsewhere.
         bool alone = c.Key is "indx" or "indxserver";
         var rows = new List<(string Row, string Same)> { ("typos", $"{c.Side}:typos:{thresholds ?? c.Thresholds}") };
+        if (!shared.Contains("--no-exact") && !alone) rows.Add(("exact", $"{c.Side}:exact"));
         var skipped = handPicked ? [] : rows.Where(r => measured.Contains(r.Same)).Select(r => r.Row).ToList();
         Console.Error.WriteLine($"\n== {index} of {count}: {Path.GetFileName(dataset.TrimEnd('/'))}, {c.Name} ==");
         string own = Path.Combine(AppContext.BaseDirectory, c.Project + (OperatingSystem.IsWindows() ? ".exe" : ""));
@@ -115,6 +117,7 @@ static string Summary(List<(string Dataset, Competition Competition, string? Fil
     s.AppendLine("Latency p50 (the median) / p95 / p99 and the mean in ms on one thread (p99 from one run is noisy); throughput in searches a second at the most clients the run used. " +
                  "Each comparison ran in a process of its own, Indx at the competitor's own typo thresholds; the reports linked have the setups. " +
                  "An Indx row the competitor does not change (the typo row at the same thresholds" +
+                 ", exact words" +
                  ") is measured once per dataset, in the first comparison above that has it.");
     foreach (var group in reports.GroupBy(r => r.Dataset))
     {

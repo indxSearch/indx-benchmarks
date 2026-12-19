@@ -23,11 +23,13 @@ public static class LuceneCompetition
     {
         if (!a.Has("--no-lucene"))
         {
+            if (a.ExactRows) systems.Add(() => new LuceneSystem(fuzzy: false, a.AllWords));
             systems.Add(() => new LuceneSystem(fuzzy: true, a.AllWords, Auto(a)));
         }
         // Java Lucene times itself and returns no lists to judge: speed runs only.
         if (a.Perf && !a.Has("--no-java-lucene"))
         {
+            if (a.ExactRows) systems.Add(() => new JavaLuceneSystem(fuzzy: false, a.AllWords));
             systems.Add(() => new JavaLuceneSystem(fuzzy: true, a.AllWords, Auto(a)));
         }
     }

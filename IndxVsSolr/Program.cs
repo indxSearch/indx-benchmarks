@@ -15,6 +15,7 @@ public static class SolrCompetition
         "term~1 from 3 letters, term~2 from 6 (Elasticsearch's AUTO)", "engines/solr-*, the JDK in engines/elasticsearch-*", (a, systems) =>
         {
             bool auto = a.Option("--solr-fuzziness", "auto") != "2";
+            if (a.ExactRows) systems.Add(() => new SolrSystem(fuzzy: false, a.AllWords, a.Merge, auto));
             systems.Add(() => new SolrSystem(fuzzy: true, a.AllWords, a.Merge, auto));
         });
 }

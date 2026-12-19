@@ -104,6 +104,8 @@ public static class Rig
             // --strictness ldd2: the same rows with every field at that strictness (a source build of dev).
             var strictness = Option("--strictness", "") is { Length: > 0 } st ? st : null;
             if (strictness != null || !skip.Contains("typos")) systems.Add(() => new IndxSystem(license, patternFields: named, strictness: strictness));
+            // --indx-exact: a row at Tolerance Exact as well, beside a competitor's exact-words rows.
+            if (args.Contains("--indx-exact") && strictness == null && !skip.Contains("exact")) systems.Add(() => new IndxSystem(license, patternFields: named, strictness: "exact"));
         }
         // --indxserver URL: IndxServer as a server, over HTTP like Typesense (a running server, in Release;
         // --server-key, --server-team, --server-dataset, --server-pattern; the typos from --strictness).
@@ -121,6 +123,8 @@ public static class Rig
             string serverTeam = Option("--server-team", "bench"), serverDataset = Option("--server-dataset", $"bench-{corpus.Name}");
             var rows = new List<(string Tolerance, bool Bm25f)>();
             if (Option("--strictness", "") is { Length: > 0 } || !skip.Contains("typos")) rows.Add((serverTolerance, false));
+            // As on the library side: beside the competitor's exact rows (--indx-exact).
+            if (args.Contains("--indx-exact") && !skip.Contains("exact")) rows.Add(("Exact", false));
             // Signed in up front only when the server is already running; a fresh one signs in once started.
             if (rows.Count > 0 && fresh == null)
             {

@@ -30,6 +30,8 @@ public sealed class RigArgs(string[] args)
     public string Option(string name, string fallback) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : fallback; }
     /// <summary>--perf: speed only.</summary>
     public bool Perf => Has("--perf");
+    /// <summary>--no-exact leaves out every "exact words only" row, so only the typo-tolerant ones are measured.</summary>
+    public bool ExactRows => !Has("--no-exact");
     /// <summary>Every word of the query required in some field, on both sides, as Indx does.</summary>
     public bool AllWords => true;
     /// <summary>--merge: Elasticsearch and Solr force-merged to one segment after the load, as the in-process Lucenes are.</summary>
@@ -77,15 +79,18 @@ public static class Harness
         if (competition.Side == IndxSide.Library)
         {
             // Speed runs only: a relevance run keeps Indx's own default rows. Every word required: Indx as shipped.
+            // Beside it at exact words, by the competitor's exact rows (unless --no-exact).
             if (Has("--perf") && !Has("--no-default") && !Has("--pattern") && !Has("--variants") && !Has("--depths"))
             {
                 a.AddRange(["--no-default", "--pattern", "none"]);
                 a.Add("--no-bm25f");
+                if (!Has("--no-exact") && competition.Key != "indx") a.Add("--indx-exact");
             }
         }
         else
         {
             if (!Has("--no-default")) a.Add("--no-default");
+            if (Has("--perf") && !Has("--no-exact") && competition.Key != "indxserver" && !Has("--indx-exact")) a.Add("--indx-exact");
             if (!Has("--indxserver")) a.AddRange(["--indxserver", "http://localhost:5101"]);
             string login = Path.Combine(root, "bench-server.local.json");
             if (!Has("--server-key") && !Has("--server-login") && Environment.GetEnvironmentVariable("INDX_SERVER_KEY") is null && File.Exists(login))

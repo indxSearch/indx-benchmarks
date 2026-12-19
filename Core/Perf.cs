@@ -153,6 +153,7 @@ public static class Perf
         if (IndxServerSystem.StartedFresh) report.AppendLine("- **IndxServer** was started fresh for each of its rows (--server-fresh) and stopped after it: each row's memory is its own.");
         else report.AppendLine("- **IndxServer rows after the first** run in the same server: their memory includes what the dataset before had not yet given back, and is not for quoting; the first row's is.");
         report.AppendLine("- **Hits**: the mean list length, shown only so a fast row that found nothing is visible.");
+        report.AppendLine("- **Exact words only** rows run on the queries as typed and nowhere else: they cannot find a misspelled word.");
         report.AppendLine();
         foreach (var r in results) report.AppendLine($"- **{r.Name}**: {r.Setup}.");
         report.AppendLine();
