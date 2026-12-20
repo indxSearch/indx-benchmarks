@@ -64,6 +64,8 @@ Only publicly available data, each dataset from its own project under its own li
 | `wands` (folder `corpus`) | Wayfair WANDS: 42,994 products, 480 real queries | MIT | `make-wands.py` | not needed |
 | `geonames-1m`, `geonames-all` | GeoNames places (the data of Elastic Rally's geonames track) | CC BY 4.0 | `make-geonames.py` | needed |
 | `musicbrainz-1m` to `-all` | MusicBrainz recordings, 1 to 40.8 million | CC0 | `make-musicbrainz.py` | needed |
+| `wands-e5`, `esci-us-e5` | WANDS and ESCI with a vector a record (multilingual-e5-small), for `--hybrid` and `--vectors` | MIT, Apache 2.0 | `make-vectors.py` | `wands-e5` not needed, `esci-us-e5` needed |
+| `cohere-1m` | A million Wikipedia passages as Cohere embeddings (VectorDBBench) | Apache 2.0 | `make-cohere.py` | needed |
 
 `datasets.json` also says how much memory a machine needs for a fair run on each: below it the
 engines swap, the figures measure the disk, and the run is refused.
@@ -143,6 +145,44 @@ for), `--min-longest N`, `--indx-thresholds one/two`, `--threads 1,4,14` (or `cu
 `--no-exact`. Per comparison: `--no-lucene`, `--no-java-lucene`,
 `--lucene-fuzziness 2` (Lucene), `--solr-fuzziness 2` (Solr), `--merge` (Elasticsearch, Solr),
 `--typesense-typos N`.
+
+## Vector and hybrid search
+
+`--vectors` and `--hybrid` compare the Indx server with Elasticsearch on vectors, over HTTP as the
+text rows are. They are runs of their own, with a report of their own.
+
+- **The same vectors on both sides.** Every record and every query is embedded beforehand with
+  multilingual-e5-small, the embedding model Elasticsearch ships (`.multilingual-e5-small`, 384
+  numbers), by `scripts/make-vectors.py`. Both engines load the same file and are asked with the
+  same query vectors. No embedding is timed, so the run measures the vector index and the search.
+- **Compared at the same recall.** An approximate index trades time for recall, so a time alone says
+  little. Each system is searched at several widths (Indx's `searchWidth`, Elasticsearch's
+  `num_candidates`), and the report puts the two side by side at the narrowest width that reaches a
+  recall@10 of 0.90, 0.95 and 0.98. The truth is the harness's own scan of every vector by cosine.
+- **Each index as it ships.** Indx with every setting as shipped. Elasticsearch with a
+  `dense_vector` field by cosine and its default index, and a second row at `int8_hnsw`
+  (`--es-index default` or `int8_hnsw` for one of them), each measured as its own merging leaves it
+  and again merged to one segment.
+- **Hybrid is judged.** `--hybrid` sends the text and the vector in one search and reports nDCG@10
+  against the dataset's own judgements beside the time, with text alone and vectors alone as rows
+  of their own. Elasticsearch's hybrid is a `query` and a `knn` in one search, which its free
+  licence has; its RRF and linear retrievers need a paid one.
+
+```bash
+pip install sentence-transformers numpy
+python3 scripts/make-vectors.py data/corpus data/wands-e5       # WANDS: a few minutes
+python3 scripts/make-vectors.py data/esci-us data/esci-us-e5    # ESCI: about an hour on an Apple M4
+
+dotnet run -c Release --project IndxVsElasticsearch -- --vectors --data data/esci-us-e5
+dotnet run -c Release --project IndxVsElasticsearch -- --hybrid --data data/wands-e5
+```
+
+Both need the Indx server set up as for `--server-fresh` (Setup), which is started fresh for the run.
+Options: `--widths 0,10,20,50,100,200,400,800` (0 is each engine's default), `--records N` (the first
+N, `--vectors` only), `--threads`, `--tp-seconds`, `--warm-seconds`, `--skip-indx`, `--label`.
+
+`cohere-1m` (`scripts/make-cohere.py`) is a second set for `--vectors`: a million Wikipedia passages
+as Cohere embeddings of 768 numbers, widely used to compare vector indexes.
 
 ## Layout
 

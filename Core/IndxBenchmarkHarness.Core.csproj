@@ -2,6 +2,11 @@
   <!-- What every comparison shares: the corpora and query sets, the timing loop, the throughput
        test, the reports, the progress pipe, and the Indx rows (the library and IndxServer). -->
 
+  <!-- The true nearest of a vector run, by a scan (Vectors.cs): the harness's own arithmetic, in neither engine. -->
+  <ItemGroup>
+    <PackageReference Include="System.Numerics.Tensors" Version="10.0.2" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(IndxSource)' == ''">
     <PackageReference Include="$(IndxPackageId)" Version="$(IndxPackage)" />
   </ItemGroup>

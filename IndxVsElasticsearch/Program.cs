@@ -14,5 +14,15 @@ public static class ElasticsearchCompetition
         {
             if (a.ExactRows) systems.Add(() => new ElasticsearchSystem(fuzzy: false, a.AllWords, a.Merge));
                 systems.Add(() => new ElasticsearchSystem(fuzzy: true, a.AllWords, a.Merge));
-        });
+        })
+    {
+        // --vectors: its default index and int8_hnsw, each as loaded and merged; --es-index default or int8_hnsw for one.
+        // --hybrid: its default index, as loaded.
+        VectorRows = (a, systems) =>
+        {
+            string only = a.Option("--es-index", "");
+            if (only is "" or "default") systems.Add(() => new ElasticsearchVectors(null, merge: !a.Has("--hybrid")));
+            if (only == "int8_hnsw" || (only == "" && !a.Has("--hybrid"))) systems.Add(() => new ElasticsearchVectors("int8_hnsw", merge: true));
+        },
+    };
 }

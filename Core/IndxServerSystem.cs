@@ -40,7 +40,9 @@ public sealed class IndxServerSystem(string baseUrl, string team, string key, st
     })
     { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromHours(2) };
 
-    private string Route => $"api/teams/{Uri.EscapeDataString(team)}/datasets/{Uri.EscapeDataString(dataset)}";
+    /// <summary>The HTTP client and the dataset's route, for the vector rows (IndxServerVectors).</summary>
+    internal HttpClient Http => _http;
+    internal string Route => $"api/teams/{Uri.EscapeDataString(team)}/datasets/{Uri.EscapeDataString(dataset)}";
     private string _version = "?";
 
     // INDX_ONE_EDIT_FROM / INDX_TWO_EDITS_FROM, as for the library: the shortest word given one or two
@@ -73,7 +75,8 @@ public sealed class IndxServerSystem(string baseUrl, string team, string key, st
         return JsonNode.Parse(response.Content.ReadAsStream())!["token"]!.GetValue<string>();
     }
 
-    public BuildCost Build(Corpus corpus)
+    /// <summary>The server started, when the run starts it, and signed in to.</summary>
+    internal void Open()
     {
         if (freshFolder != null)
         {
@@ -81,6 +84,11 @@ public sealed class IndxServerSystem(string baseUrl, string team, string key, st
             if (key.Length == 0) key = Login(baseUrl, loginFile);
         }
         _http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+    }
+
+    public BuildCost Build(Corpus corpus)
+    {
+        Open();
         // The server holds what it held before the run too (memory freed by datasets put to sleep
         // stays in .NET's heap for reuse): its footprint before the build is said beside the after.
         long before = ServerMb();
@@ -148,13 +156,13 @@ public sealed class IndxServerSystem(string baseUrl, string team, string key, st
     }
 
     /// <summary>A 202 starts work the status reports on; anything else must be a success.</summary>
-    private void Settle(HttpResponseMessage response, string step)
+    internal void Settle(HttpResponseMessage response, string step)
     {
         Check(response, step);
         if (response.StatusCode == HttpStatusCode.Accepted) WaitReady();
     }
 
-    private void WaitReady()
+    internal void WaitReady()
     {
         for (var waited = Stopwatch.StartNew(); waited.Elapsed < TimeSpan.FromHours(1); Thread.Sleep(500))
         {
@@ -166,13 +174,13 @@ public sealed class IndxServerSystem(string baseUrl, string team, string key, st
         throw new TimeoutException("IndxServer did not become Ready within an hour");
     }
 
-    private static void Check(HttpResponseMessage response, string step)
+    internal static void Check(HttpResponseMessage response, string step)
     {
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException($"IndxServer {step}: {(int)response.StatusCode} {response.Content.ReadAsStringAsync().Result}");
     }
 
-    private static long ServerMb()
+    internal static long ServerMb()
     {
         try
         {

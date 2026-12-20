@@ -55,9 +55,10 @@ public static class PublicData
     }
 
     /// <summary>The report's line about the data: its source and licence, or that it is private.</summary>
-    public static string ReportLine(Corpus corpus) => (Current is { } d
+    public static string ReportLine(Corpus corpus) => DataLine(corpus.Name);
+    public static string DataLine(string name) => (Current is { } d
         ? $"Data: {d.Title} ({d.Source}, licence {d.Licence}), made into a corpus by {d.Script}. Needs {d.RamGb} GB of RAM; this machine has {MachineGb:0} GB."
-        : $"**Private data ({corpus.Name}): not a public dataset, not for publishing.**")
+        : $"**Private data ({name}): not a public dataset, not for publishing.**")
         + (BelowRam is { } below ? $"\n\n**Below the RAM it needs ({below}): it may have swapped; not for publishing.**" : "");
 
     private static List<Listing> Read(string root)

@@ -91,6 +91,36 @@
       "about": "nested sizes of one dump; known-item queries",
       "ramGb": 64,
       "ramBasis": "estimated"
+    },
+    {
+      "name": "wands-e5",
+      "title": "WANDS, the Wayfair ANnotation DataSet, with multilingual-e5-small vectors",
+      "licence": "MIT",
+      "source": "https://github.com/wayfair/WANDS",
+      "script": "scripts/make-wands.py, then scripts/make-vectors.py (multilingual-e5-small, the embedding model Elasticsearch ships, 384 numbers)",
+      "about": "for --hybrid and --vectors: 42,994 products and 480 judged queries, each with its vector",
+      "ramGb": 8,
+      "ramBasis": "estimated"
+    },
+    {
+      "name": "esci-us-e5",
+      "title": "Amazon Shopping Queries Dataset (ESCI), US products, with multilingual-e5-small vectors",
+      "licence": "Apache-2.0",
+      "source": "https://github.com/amazon-science/esci-data",
+      "script": "scripts/make-esci.py, then scripts/make-vectors.py (multilingual-e5-small, the embedding model Elasticsearch ships, 384 numbers)",
+      "about": "for --vectors and --hybrid: 1,215,854 products and 1,000 judged queries, each with its vector",
+      "ramGb": 24,
+      "ramBasis": "estimated"
+    },
+    {
+      "name": "cohere-1m",
+      "title": "Cohere 1M, a million passages of Wikipedia as vectors of 768 numbers",
+      "licence": "Apache-2.0",
+      "source": "https://github.com/zilliztech/VectorDBBench (cohere_medium_1m)",
+      "script": "scripts/make-cohere.py",
+      "about": "for --vectors, as a second opinion on vectors of another model and size: 1,000 query vectors, the true nearest found by the harness",
+      "ramGb": 24,
+      "ramBasis": "estimated"
     }
   ]
 }

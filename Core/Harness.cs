@@ -13,6 +13,9 @@ public sealed record Competition(
     string Key, string Name, IndxSide Side, string Thresholds, string Why, string Needs,
     Action<RigArgs, List<Func<ISystem>>> Rows)
 {
+    /// <summary>The competitor's rows in a vector or hybrid run (--vectors, --hybrid); null when it has none here.</summary>
+    public Action<RigArgs, List<Func<IVectorSystem>>>? VectorRows { get; init; }
+
     /// <summary>The project that runs it headless: what a published command line names.</summary>
     public string Project => Key == "indx" || Key == "indxserver" ? "IndxBenchmarks" : "IndxVs" + Name.Split(' ')[0].Split('.')[0];
 
@@ -54,6 +57,7 @@ public static class Harness
         // A run that cannot be what it says is refused in one line, not a stack trace.
         try
         {
+            if (args.Contains("--vectors") || args.Contains("--hybrid")) return Vectors(args, competition);
             args = WithDefaults(args, competition);
             return Rig.Run(args, new ConsoleProgress(), competition.Rows);
         }
@@ -63,6 +67,23 @@ public static class Harness
             Console.Error.WriteLine("Refused: " + e.Message);
             return 2;
         }
+    }
+
+    /// <summary>--vectors, --hybrid: IndxServer, always started fresh, then the competitor's rows. --skip-indx leaves Indx out.</summary>
+    private static int Vectors(string[] args, Competition competition)
+    {
+        if (competition.VectorRows == null && competition.Key != "indxserver") throw new RunRefused($"no vector rows for {competition.Name} here: Elasticsearch has them (and --run indxserver, Indx alone).");
+        var a = new RigArgs(args);
+        string root = LocalServer.Root(), login = a.Option("--server-login", Path.Combine(root, "bench-server.local.json"));
+        var systems = new List<Func<IVectorSystem>>();
+        if (!a.Has("--skip-indx"))
+        {
+            if (!File.Exists(login)) throw new RunRefused($"no {login}: the account IndxServer is started with (README, speed only).");
+            string folder = IndxServerSystem.ServerFolder(root);
+            systems.Add(() => new IndxServerVectors(new IndxServerSystem(a.Option("--indxserver", "http://localhost:5101"), a.Option("--server-team", "bench"), "", "bench-vectors", [], "TwoEdits", freshFolder: folder, loginFile: login)));
+        }
+        competition.VectorRows?.Invoke(a, systems);
+        return VectorPerf.Run(args, systems);
     }
 
     /// <summary>
